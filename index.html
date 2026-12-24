@@ -44,6 +44,11 @@ a{color:inherit;text-decoration:none}
 .backup .row{display:flex;gap:10px}
 .backup .btn{font-size:14px;min-height:44px}
 .backup p{margin:0 0 4px;color:var(--muted);font-size:13px}
+.search{margin-top:24px}
+.search input{display:block;width:100%;padding:12px 14px;font-size:17px;font-family:inherit;border:1.5px solid var(--line);border-radius:14px;background:var(--card);color:var(--ink)}
+.search input:focus{outline:none;border-color:var(--accent)}
+#qres{margin-top:10px}
+.search h2{margin:0 0 8px}
 /* listes */
 .sum{display:flex;gap:10px;margin-bottom:6px}
 .sum .card{flex:1;text-align:center;padding:12px 8px}
@@ -162,7 +167,7 @@ function tot(list) {
 }
 function plural(n, w) { return n + ' ' + w + (n > 1 ? 's' : ''); }
 
-var state = { year: Math.max(BASE_YEAR, new Date().getFullYear()), who: 'all' };
+var state = { year: Math.max(BASE_YEAR, new Date().getFullYear()), who: 'all', q: '' };
 function fixYear() {
   var ys = years();
   if (ys.indexOf(state.year) < 0) state.year = ys[ys.length - 1];
@@ -190,6 +195,32 @@ function yearPicker() {
     '</div>';
 }
 
+/* ---------- Recherche par auteur ---------- */
+function normStr(s) {
+  return String(s == null ? '' : s).normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/\s+/g, ' ').trim();
+}
+function searchHtml(q) {
+  var tokens = normStr(q).split(' ').filter(Boolean);
+  if (!tokens.length) return '';
+  var list = books.filter(function (b) {
+    var a = normStr(b.author);
+    return tokens.every(function (t) { return a.indexOf(t) >= 0; });
+  }).sort(function (a, b) { return a.date < b.date ? 1 : a.date > b.date ? -1 : 0; });
+  if (!list.length) return '<div class="empty">Aucun livre trouvé pour « ' + esc(q.trim()) + ' ».</div>';
+  var t = tot(list), MAX = 60;
+  return '<div class="hint"><b>' + plural(t.n, 'livre') + '</b> · ' + fmt(t.p) + ' pages (toutes années)</div>' +
+    list.slice(0, MAX).map(function (b) {
+      return '<a class="card book" href="#/edit/' + encodeURIComponent(b.id) + '">' +
+        '<div class="t">' + esc(b.title) + '</div>' +
+        '<div class="a">' + esc(b.author) + (function () {
+          var p = personByName(b.person);
+          return p ? ' · <b style="color:' + (p.text || p.color) + '">' + p.name + '</b>' : '';
+        })() + '</div>' +
+        '<div class="m"><span>' + fmt(b.pages) + ' pages</span><span>Fini le ' + fmtDate(b.date) + '</span></div></a>';
+    }).join('') +
+    (list.length > MAX ? '<div class="hint">… et ' + (list.length - MAX) + ' autres livres. Précise ta recherche.</div>' : '');
+}
+
 /* ---------- Accueil ---------- */
 function homeView() {
   var y = state.year;
@@ -208,6 +239,9 @@ function homeView() {
     '<div class="family">À trois en ' + y + ' : ' + plural(all.n, 'livre') + ' · ' + fmt(all.p) + ' pages</div>' +
     '<a class="btn primary" href="#/add">' + ICON_PLUS + ' Ajouter un livre</a>' +
     '<a class="btn" href="#/scan">' + ICON_CAM + ' Ajouter en scannant</a>' +
+    '<div class="search"><h2>Rechercher un auteur</h2>' +
+    '<input type="search" id="q" placeholder="Ex : J.K. Rowling" autocomplete="off" autocapitalize="none" value="' + esc(state.q) + '">' +
+    '<div id="qres">' + searchHtml(state.q) + '</div></div>' +
     '<div class="backup"><p>Sauvegarde de sécurité (conseillé de temps en temps) :</p>' +
     '<div class="row"><button class="btn small" data-act="export">Exporter</button>' +
     '<button class="btn small" data-act="import">Restaurer</button></div></div>';
@@ -581,6 +615,13 @@ document.addEventListener('click', function (e) {
   else if (a === 'who') { state.who = b.dataset.v; render(true); }
   else if (a === 'export') exportData();
   else if (a === 'import') document.getElementById('impfile').click();
+});
+document.addEventListener('input', function (e) {
+  if (e.target && e.target.id === 'q') {
+    state.q = e.target.value;
+    var el = document.getElementById('qres');
+    if (el) el.innerHTML = searchHtml(state.q);
+  }
 });
 window.addEventListener('hashchange', function () { render(); });
 
